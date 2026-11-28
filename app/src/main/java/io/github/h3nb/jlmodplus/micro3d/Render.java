@@ -187,6 +187,18 @@ public class Render {
 		bindGraphics(graphics.captureRenderTarget());
 	}
 
+	/** A retained vendor renderer must not submit new commands against a resized backing. */
+	public void refreshTarget(Graphics graphics) {
+		Graphics.RenderTarget target = graphics.captureRenderTarget();
+		synchronized (this) {
+			if (targetBitmap != target.bitmap) {
+				// Pending geometry belongs to the old target. Do not replay it at a new density.
+				reset();
+				bindGraphics(target);
+			}
+		}
+	}
+
 	private synchronized void bindGraphics(Graphics.RenderTarget target) {
 		Bitmap bitmap = target.bitmap;
 		int width = bitmap.getWidth();
@@ -1216,8 +1228,8 @@ public class Render {
 		}
 	}
 
-	public void reset() {
-		stack.clear();
+	public synchronized void reset() {
+		while (!stack.isEmpty()) stack.removeFirst().recycle();
 	}
 
 	public void setTexture(TextureImpl tex) {

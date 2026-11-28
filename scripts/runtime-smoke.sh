@@ -20,6 +20,8 @@ selectors=(
   'javax.microedition.lcdui.MutableImageScaleCompatibilityTest#immutableAndOversizedRgbImagesRejectInvalidOperations'
   'javax.microedition.lcdui.BitmapUpscalingGraphicsTest#evenMmpxCompositionMatchesFullReconstruction'
   'com.nokia.mid.ui.DirectGraphicsRenderingTest#invalidPaddedReadbackLeavesBothArrayTypesUnchanged'
+  'com.nokia.mid.ui.DirectGraphicsRenderingTest#packedReadbackValidatesAllColumnsAndMaskBeforeWriting'
+  'com.nokia.mid.ui.DirectGraphicsRenderingTest#shortPixelDrawHonorsTransparencyFlag'
   'javax.microedition.lcdui.overlay.DiagnosticTextRenderingTest'
   'javax.microedition.media.MediaBoundaryRuntimeTest'
   'io.github.h3nb.jlmodplus.mmapi.camera.CameraCallTest'
@@ -101,6 +103,7 @@ selectors=(
 gles_selectors=(
   'io.github.h3nb.jlmodplus.micro3d.EnvironmentTextureGlesTest'
   'io.github.h3nb.jlmodplus.micro3d.Micro3dInternalResolutionTest#independentRenderContextsSurviveOtherRendererResize'
+  'io.github.h3nb.jlmodplus.micro3d.Micro3dInternalResolutionTest#retainedRendererRefreshesAfterBackingResize'
   'io.github.h3nb.jlmodplus.micro3d.Micro3dInternalResolutionTest#offscreenTextureTargetResetsThePreviousHdReconstructionScale'
   'javax.microedition.m3g.M3GRuntimeTest#unscaledSpriteKeepsLogicalSizeAcrossTargetRebinds'
   'com.mexa.opgl.OpglTargetLifecycleTest#releaseWritesOnlyTheBitmapCapturedAtBind'

@@ -145,6 +145,33 @@ public class Micro3dInternalResolutionTest {
     }
 
     @Test
+    public void retainedRendererRefreshesAfterBackingResize() {
+        Render render = new Render();
+        Image image = Image.createDisplayTarget(24, 20, 3);
+        image.enableResizableDisplayTarget();
+        Graphics graphics = image.getGraphics();
+        Bitmap old = image.getBitmap();
+        try {
+            render.refreshTarget(graphics);
+            assertEquals(24, render.env.width);
+            assertEquals(20, render.env.height);
+            image.resizeDisplayTarget(12, 10, 2);
+            render.refreshTarget(graphics);
+            assertEquals(12, render.env.width);
+            assertEquals(10, render.env.height);
+            render.setCenter(6, 5);
+            render.setOrthographicScale(4096, 4096);
+            assertEquals(0f, render.env.projMatrix[12], 0.0001f);
+            assertEquals(0f, render.env.projMatrix[13], 0.0001f);
+            render.release();
+        } finally {
+            render.dispose();
+            old.recycle();
+            if (image.getBitmap() != old) image.getBitmap().recycle();
+        }
+    }
+
+    @Test
     public void nativeReadbackRejectsOutOfBoundsAndUnsupportedBitmapFormats() {
         Bitmap argb = Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888);
         Bitmap rgb565 = Bitmap.createBitmap(8, 6, Bitmap.Config.RGB_565);

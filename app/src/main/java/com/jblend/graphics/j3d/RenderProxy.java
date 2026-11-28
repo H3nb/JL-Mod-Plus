@@ -97,7 +97,12 @@ public class RenderProxy {
 	}
 
 	public static void flush(Graphics g) {
-		getRender(g).flushToBuffer();
+		Render render;
+		synchronized (renders) {
+			render = renders.get(g);
+		}
+		// Flush an existing batch against its original target, not a replacement bitmap.
+		if (render != null) render.flushToBuffer();
 	}
 
 	public static void renderFigure(Graphics g, Figure figure, int x, int y,
@@ -143,12 +148,15 @@ public class RenderProxy {
 
 	@NonNull
 	private static Render getRender(Graphics g) {
-		Render render = renders.get(g);
-		if (render == null) {
-			render = new Render();
-			render.bind(g);
-			renders.put(g, render);
+		Render render;
+		synchronized (renders) {
+			render = renders.get(g);
+			if (render == null) {
+				render = new Render();
+				renders.put(g, render);
+			}
 		}
+		render.refreshTarget(g);
 		return render;
 	}
 
