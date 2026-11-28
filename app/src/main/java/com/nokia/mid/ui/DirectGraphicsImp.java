@@ -51,6 +51,35 @@ public class DirectGraphicsImp implements DirectGraphics {
 		graphics = g;
 	}
 
+	// Offset and scanlength are measured in pixels, including for packed arrays.
+	private static void checkPackedBounds(byte[] pixels, byte[] mask, int offset,
+			int stride, int width, int height, int format) {
+		long lastByte;
+		if (format == TYPE_BYTE_1_GRAY) {
+			lastByte = ((long) offset + (long) (height - 1) * stride + width - 1) / 8;
+		} else if (format == TYPE_BYTE_1_GRAY_VERTICAL) {
+			lastByte = (((long) offset / stride + height - 1) / 8) * stride
+					+ offset % stride + width - 1;
+		} else {
+			throw new IllegalArgumentException("Unsupported format: " + format);
+		}
+		if (lastByte >= pixels.length || (mask != null && lastByte >= mask.length)) {
+			throw new ArrayIndexOutOfBoundsException();
+		}
+	}
+
+	private static void checkArrayBounds(int length, int offset, int stride, int width, int height) {
+		if ((long) offset + (long) (height - 1) * stride + width > length) {
+			throw new ArrayIndexOutOfBoundsException();
+		}
+	}
+
+	private static int pixelCount(int width, int height) {
+		long count = (long) width * height;
+		if (count > Integer.MAX_VALUE) throw new OutOfMemoryError("Pixel rectangle too large");
+		return (int) count;
+	}
+
 	private static int getPixel(byte[] pixels, byte[] alpha, int idx, int shift) {
 		int p = (pixels[idx] >> shift & 1 ^ 1) * 0x00FFFFFF;
 		if (alpha == null) {
@@ -125,25 +154,26 @@ public class DirectGraphicsImp implements DirectGraphics {
 		}
 
 		int transform = getTransformation(manipulation);
-		int[] colors = new int[height * width];
+		checkPackedBounds(pixels, transparencyMask, offset, scanlength, width, height, format);
+		int[] colors = new int[pixelCount(width, height)];
 
 		switch (format) {
 			case TYPE_BYTE_1_GRAY: {
-				int space = scanlength - width;
-				for (int yi = 0, di = 0; yi < height; yi++, offset += space) {
-					for (int xi = 0; xi < width; xi++, offset++) {
-						int shift = 7 - (offset & 7);
-						colors[di++] = getPixel(pixels, transparencyMask, offset >> 3, shift);
+				for (int yi = 0, di = 0; yi < height; yi++) {
+					long bit = (long) offset + (long) yi * scanlength;
+					for (int xi = 0; xi < width; xi++, bit++) {
+						int shift = 7 - (int) (bit & 7);
+						colors[di++] = getPixel(pixels, transparencyMask, (int) (bit >> 3), shift);
 					}
 				}
 				break;
 			}
 			case TYPE_BYTE_1_GRAY_VERTICAL: {
-				int ods = offset / scanlength;
+				long ods = offset / scanlength;
 				int oms = offset % scanlength;
-				int shift = ods & 7;
+				int shift = (int) (ods & 7);
 				for (int yi = 0, di = 0; yi < height; yi++) {
-					int idx = ((ods + yi) >> 3) * scanlength + oms;
+					int idx = (int) (((ods + yi) >> 3) * scanlength + oms);
 					for (int xi = 0; xi < width; xi++) {
 						colors[di++] = getPixel(pixels, transparencyMask, idx++, shift);
 					}
@@ -188,7 +218,8 @@ public class DirectGraphicsImp implements DirectGraphics {
 		}
 
 		int transform = getTransformation(manipulation);
-		int[] colors = new int[height * width];
+		checkArrayBounds(pixels.length, offset, scanlength, width, height);
+		int[] colors = new int[pixelCount(width, height)];
 
 		int space = scanlength - width;
 		for (int yi = 0, di = 0; yi < height; yi++, offset += space) {
@@ -222,7 +253,8 @@ public class DirectGraphicsImp implements DirectGraphics {
 		}
 
 		int transform = getTransformation(manipulation);
-		int[] colors = new int[height * width];
+		checkArrayBounds(pixels.length, offset, scanlength, width, height);
+		int[] colors = new int[pixelCount(width, height)];
 
 		switch (format) {
 			case TYPE_USHORT_4444_ARGB: {
@@ -270,7 +302,7 @@ public class DirectGraphicsImp implements DirectGraphics {
 			default:
 				throw new IllegalArgumentException("Illegal format: " + format);
 		}
-		Image image = Image.createRGBImage(colors, width, height, true);
+		Image image = Image.createRGBImage(colors, width, height, format == TYPE_USHORT_4444_ARGB && transparency);
 		graphics.drawRegion(image, 0, 0, width, height, transform, x, y, 0);
 	}
 
@@ -334,36 +366,27 @@ public class DirectGraphicsImp implements DirectGraphics {
 			return;
 		}
 
+		checkPackedBounds(pixels, transparencyMask, offset, scanlength, width, height, format);
 		switch (format) {
 			case TYPE_BYTE_1_GRAY: {
-				int bits = offset + width + (height - 1) * scanlength;
-				if (bits > pixels.length << 3 || transparencyMask != null && bits > transparencyMask.length << 3) {
-					throw new ArrayIndexOutOfBoundsException();
-				}
-				int[] colors = new int[width * height];
+				int[] colors = new int[pixelCount(width, height)];
 				getPixels(colors, 0, width, x, y, width, height);
-				int space = scanlength - width;
-				for (int yi = 0, si = 0; yi < height; yi++, offset += space) {
-					for (int xi = 0; xi < width; xi++, offset++) {
-						setPixel(pixels, transparencyMask, offset >> 3, 7 - (offset & 7), colors[si++]);
+				for (int yi = 0, si = 0; yi < height; yi++) {
+					long bit = (long) offset + (long) yi * scanlength;
+					for (int xi = 0; xi < width; xi++, bit++) {
+						setPixel(pixels, transparencyMask, (int) (bit >> 3), 7 - (int) (bit & 7), colors[si++]);
 					}
 				}
 				break;
 			}
 			case TYPE_BYTE_1_GRAY_VERTICAL: {
-				int ods = offset / scanlength;
+				long ods = offset / scanlength;
 				int oms = offset % scanlength;
-				int shift = ods & 7;
-				int maxIndex = ((ods + height - 1) >> 3) * scanlength + oms;
-				if (maxIndex >= pixels.length) {
-					throw new ArrayIndexOutOfBoundsException();
-				} else if (transparencyMask != null && maxIndex >= transparencyMask.length) {
-					throw new ArrayIndexOutOfBoundsException();
-				}
-				int[] colors = new int[width * height];
+				int shift = (int) (ods & 7);
+				int[] colors = new int[pixelCount(width, height)];
 				getPixels(colors, 0, width, x, y, width, height);
 				for (int yi = 0, si = 0; yi < height; yi++) {
-					int idx = ((ods + yi) >> 3) * scanlength + oms;
+					int idx = (int) (((ods + yi) >> 3) * scanlength + oms);
 					for (int xi = 0; xi < width; xi++) {
 						setPixel(pixels, transparencyMask, idx++, shift, colors[si++]);
 					}
@@ -395,8 +418,9 @@ public class DirectGraphicsImp implements DirectGraphics {
 			throw new NullPointerException();
 		} else if (x < 0 || y < 0 || width < 0 || height < 0 || scanlength < width) {
 			throw new IllegalArgumentException();
-		} else if (offset < 0 || offset + width + (height - 1) > pixels.length) {
-			throw new IllegalArgumentException();
+		} else if (width > 0 && height > 0
+				&& (offset < 0 || (long) offset + (long) (height - 1) * scanlength + width > pixels.length)) {
+			throw new ArrayIndexOutOfBoundsException();
 		} else if (format != TYPE_INT_888_RGB && format != TYPE_INT_8888_ARGB) {
 			throw new IllegalArgumentException("Illegal format: " + format);
 		} else if (width == 0 || height == 0) {
@@ -427,8 +451,9 @@ public class DirectGraphicsImp implements DirectGraphics {
 			throw new NullPointerException();
 		} else if (x < 0 || y < 0 || width < 0 || height < 0 || scanlength < width) {
 			throw new IllegalArgumentException();
-		} else if (offset < 0 || offset + width + (height - 1) > pixels.length) {
-			throw new IllegalArgumentException();
+		} else if (width > 0 && height > 0
+				&& (offset < 0 || (long) offset + (long) (height - 1) * scanlength + width > pixels.length)) {
+			throw new ArrayIndexOutOfBoundsException();
 		} else if (width == 0 || height == 0) {
 			return;
 		}
