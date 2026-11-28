@@ -121,6 +121,7 @@ JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1bindGraphics
         if (AndroidBitmap_getInfo(aEnv, bitmap, &info) < 0
                 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
                 || aWidth <= 0 || aHeight <= 0 || aPixelScale <= 0
+                || aClipW < 0 || aClipH < 0
                 || info.width != static_cast<uint32_t>(aWidth)
                 || info.height != static_cast<uint32_t>(aHeight)
                 || info.stride < static_cast<uint64_t>(info.width) * 4u) {
@@ -138,12 +139,21 @@ JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1bindGraphics
         }
         m3gBindMemoryTarget((M3GRenderContext)aCtx, pixels_ptr, aWidth, aHeight,
                             M3G_RGB8_32, (M3Guint)info.stride, 0);
-        if (CSynchronization::InstanceL()->GetErrorCode() == 0) {
+        CSynchronization *sync = CSynchronization::InstanceL();
+        if (sync->GetErrorCode() == 0) {
             m3gSetTargetPixelScale(ctx, aPixelScale);
-            m3gSetClipRect((M3GRenderContext)aCtx, aClipX, aClipY, aClipW, aClipH);
-            m3gSetViewport((M3GRenderContext)aCtx, aClipX, aClipY, aClipW, aClipH);
+            m3gSetClipRect(ctx, aClipX, aClipY, aClipW, aClipH);
+            if (sync->GetErrorCode() == 0) {
+                m3gSetViewport(ctx, aClipX, aClipY, aClipW, aClipH);
+            }
+            if (sync->GetErrorCode() != 0) {
+                // The memory target was bound, so release it before unpinning.
+                const int bindError = sync->GetErrorCode();
+                m3gReleaseTarget(ctx);
+                sync->SetErrorCode(bindError);
+            }
         }
-        else {
+        if (sync->GetErrorCode() != 0) {
             AndroidBitmap_unlockPixels(aEnv, bitmap);
         }
     }
@@ -232,7 +242,9 @@ JNIEXPORT void JNICALL Java_javax_microedition_m3g_Graphics3D__1releaseGraphics
     int ret = AndroidBitmap_unlockPixels(aEnv, bitmap);
     if (ret < 0) {
         LOGE("AndroidBitmap_unlockPixels() failed ! error=%d", ret);
-        M3G_RAISE_EXCEPTION(aEnv, "java/lang/IllegalStateException");
+        if (CSynchronization::InstanceL()->GetErrorCode() == 0) {
+            M3G_RAISE_EXCEPTION(aEnv, "java/lang/IllegalStateException");
+        }
     }
     /*
     CMIDGraphics *cmidGraphics = MIDUnhandObject<CMIDGraphics>(aGraphicsHandle);

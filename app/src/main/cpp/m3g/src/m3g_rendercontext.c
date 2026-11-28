@@ -1415,6 +1415,7 @@ M3G_API void m3gReleaseTarget(M3GRenderContext context)
 #   endif
 
     ctx->target.type = SURFACE_NONE;
+    ctx->target.pixels = NULL;
     ctx->renderQueue->root = NULL;
 
 #   if (M3G_PROFILE_LOG_INTERVAL > 0)

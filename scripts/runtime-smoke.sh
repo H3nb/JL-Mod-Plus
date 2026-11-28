@@ -106,6 +106,7 @@ gles_selectors=(
   'io.github.h3nb.jlmodplus.micro3d.Micro3dInternalResolutionTest#retainedRendererRefreshesAfterBackingResize'
   'io.github.h3nb.jlmodplus.micro3d.Micro3dInternalResolutionTest#offscreenTextureTargetResetsThePreviousHdReconstructionScale'
   'javax.microedition.m3g.M3GRuntimeTest#unscaledSpriteKeepsLogicalSizeAcrossTargetRebinds'
+  'javax.microedition.m3g.M3GRuntimeTest#interruptedCallerWaitsForNativeOperationAndRetainsInterrupt'
   'com.mexa.opgl.OpglTargetLifecycleTest#releaseWritesOnlyTheBitmapCapturedAtBind'
 )
 

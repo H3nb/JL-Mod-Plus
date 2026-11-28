@@ -21,8 +21,10 @@
 
 package javax.microedition.m3g;
 
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
@@ -51,10 +53,23 @@ class Platform {
 
 		if (obj != null) {
 			if (Thread.currentThread() != m3gThread) {
+				Future<?> completion = executor.submit(obj);
+				boolean interrupted = false;
 				try {
-					executor.submit(obj).get();
-				} catch (Throwable e) {
-					throw new RuntimeException(e);
+					for (;;) {
+						try {
+							completion.get();
+							break;
+						} catch (InterruptedException e) {
+							// JNI may still be binding or releasing a target. Do not
+							// return control to the caller before its state is final.
+							interrupted = true;
+						}
+					}
+				} catch (ExecutionException e) {
+					throw new RuntimeException(e.getCause());
+				} finally {
+					if (interrupted) Thread.currentThread().interrupt();
 				}
 			} else {
 				// In this case we are in UI thread so just execute directly

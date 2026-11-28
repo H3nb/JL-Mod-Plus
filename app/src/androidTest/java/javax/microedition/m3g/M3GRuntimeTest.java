@@ -62,6 +62,48 @@ public class M3GRuntimeTest {
 	}
 
 	@Test
+	public void interruptedCallerWaitsForNativeOperationAndRetainsInterrupt() throws Exception {
+		java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch proceed = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch returned = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+				new java.util.concurrent.atomic.AtomicReference<>();
+		Thread caller = new Thread(() -> {
+			Thread.currentThread().interrupt();
+			try {
+				Platform.executeInUIThread(new M3gRunnable() {
+					@Override public void doRun() {
+						started.countDown();
+						try {
+							if (!proceed.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+								throw new AssertionError("Test did not release native worker");
+							}
+						} catch (InterruptedException e) {
+							throw new AssertionError(e);
+						}
+					}
+				});
+				assertTrue(Thread.currentThread().isInterrupted());
+			} catch (Throwable error) {
+				failure.set(error);
+			} finally {
+				returned.countDown();
+			}
+		}, "interrupted-M3G-caller");
+		caller.start();
+		try {
+			assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+			assertFalse("Caller returned before JNI operation completed",
+					returned.await(250, java.util.concurrent.TimeUnit.MILLISECONDS));
+		} finally {
+			proceed.countDown();
+			caller.join(5000);
+		}
+		assertFalse("Caller did not complete", caller.isAlive());
+		if (failure.get() != null) throw new AssertionError(failure.get());
+	}
+
+	@Test
 	public void cameraAndLightTransformsCrossJniWithJsr184Semantics() {
 		Camera camera = new Camera();
 		camera.setPerspective(60.0f, 1.0f, 1.0f, 100.0f);

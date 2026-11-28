@@ -340,7 +340,7 @@ public class Render {
 
 	/** Destroy only resources owned by this renderer. The context releases its GL programs. */
 	synchronized void dispose() {
-		stack.clear();
+		reset();
 		targetBitmap = null;
 		targetTexture = null;
 		EGL10 egl = (EGL10) EGLContext.getEGL();
@@ -571,7 +571,7 @@ public class Render {
 	}
 
 	public synchronized void release() {
-		stack.clear();
+		reset();
 		if (targetBitmap == null && targetTexture == null) return;
 		try {
 			bindEglContext();
@@ -605,16 +605,20 @@ public class Render {
 				r.render(this);
 			}
 			flushStep = 2;
-			for (RenderNode r : stack) {
-				r.render(this);
-				r.recycle();
+			while (!stack.isEmpty()) {
+				RenderNode node = stack.removeFirst();
+				try {
+					node.render(this);
+				} finally {
+					node.recycle();
+				}
 			}
 			glDisable(GL_BLEND);
 			glDepthMask(true);
 			glClear(GL_DEPTH_BUFFER_BIT);
 			glFlush();
 		} finally {
-			stack.clear();
+			reset();
 			releaseEglContext();
 		}
 	}
@@ -1184,9 +1188,13 @@ public class Render {
 					env.toonLow);
 
 			flushStep = 2;
-			for (RenderNode r : stack) {
-				r.render(this);
-				r.recycle();
+			while (!stack.isEmpty()) {
+				RenderNode node = stack.removeFirst();
+				try {
+					node.render(this);
+				} finally {
+					node.recycle();
+				}
 			}
 			renderFigure(model,
 					env.textures,
@@ -1205,6 +1213,7 @@ public class Render {
 			glDepthMask(true);
 			glClear(GL_DEPTH_BUFFER_BIT);
 		} finally {
+			reset();
 			releaseEglContext();
 		}
 	}
@@ -1524,9 +1533,13 @@ public class Render {
 				r.render(this);
 			}
 			flushStep = 2;
-			for (RenderNode r : stack) {
-				r.render(this);
-				r.recycle();
+			while (!stack.isEmpty()) {
+				RenderNode node = stack.removeFirst();
+				try {
+					node.render(this);
+				} finally {
+					node.recycle();
+				}
 			}
 			glDisable(GL_BLEND);
 			glDepthMask(true);
@@ -1539,7 +1552,7 @@ public class Render {
 				Utils.glReadPixels(clip.left, clip.top, clip.width(), clip.height(), targetBitmap);
 			}
 		} finally {
-			stack.clear();
+			reset();
 			releaseEglContext();
 		}
 	}
