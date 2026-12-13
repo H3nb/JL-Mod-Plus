@@ -40,6 +40,39 @@ import javax.microedition.shell.timing.TimingTimeSource;
 
 public class TimerTest {
 	@Test
+	public void purgeRemovesCancelledTasksFromBothDeadlineQueues() {
+		Timer timer = new Timer(true);
+		try {
+			long now = System.currentTimeMillis();
+			int[] minutes = {1, 10, 2, 11, 12, 3, 4};
+			for (int minute : minutes) {
+				long delay = TimeUnit.MINUTES.toMillis(minute);
+				TimerTask relative = new TimerTask() {
+					@Override
+					public void run() {
+					}
+				};
+				TimerTask absolute = new TimerTask() {
+					@Override
+					public void run() {
+					}
+				};
+				timer.schedule(relative, delay);
+				timer.schedule(absolute, new Date(now + delay));
+				if (minute == 12 || minute == 4) {
+					relative.cancel();
+					absolute.cancel();
+				}
+			}
+
+			assertEquals(4, timer.purge());
+			assertEquals(0, timer.purge());
+		} finally {
+			timer.cancel();
+		}
+	}
+
+	@Test
 	public void boundTimerWorkerExitsWhenItsTimingSessionCloses() throws Exception {
 		TimingSession session = new TimingSession(new HostTimeSource(), 100, 1L);
 		GuestTimingBridge.install(session);

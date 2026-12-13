@@ -19,6 +19,7 @@
 
 package javax.microedition.shell.custom;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.concurrent.locks.LockSupport;
 
@@ -147,16 +148,22 @@ public class Timer {
             }
 
             int deleteIfCancelled() {
-                int deleted = 0;
+                int kept = 0;
                 for (int i = 0; i < size; i++) {
                     TimerTask task = timers[i];
-                    boolean cancelled;
                     synchronized (task.lock) {
-                        cancelled = task.cancelled;
+                        if (!task.cancelled) {
+                            timers[kept++] = task;
+                        }
                     }
-                    if (cancelled) {
-                        delete(i--);
-                        deleted++;
+                }
+
+                int deleted = size - kept;
+                if (deleted != 0) {
+                    Arrays.fill(timers, kept, size, null);
+                    size = kept;
+                    for (int i = size / 2 - 1; i >= 0; i--) {
+                        downHeap(i);
                     }
                 }
                 return deleted;
