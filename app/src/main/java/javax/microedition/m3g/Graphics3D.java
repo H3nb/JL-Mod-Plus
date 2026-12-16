@@ -138,7 +138,7 @@ public class Graphics3D {
 	/**
 	 *
 	 */
-	public void bindTarget(java.lang.Object target, boolean depth, int flags) {
+	public synchronized void bindTarget(java.lang.Object target, boolean depth, int flags) {
 		integrityCheck();
 		if (currentTarget != null) {
 			throw new IllegalStateException();
@@ -155,10 +155,11 @@ public class Graphics3D {
 
 		if (target instanceof Graphics) {
 			final Graphics finalG = (Graphics) target;
-			buffer = finalG.getBitmap();
-			final int width = buffer.getWidth();
-			final int height = buffer.getHeight();
-			final int scale = finalG.getPixelScale();
+			final Graphics.RenderTarget snapshot = finalG.captureRenderTarget();
+			final Bitmap targetBitmap = snapshot.bitmap;
+			final int width = targetBitmap.getWidth();
+			final int height = targetBitmap.getHeight();
+			final int scale = snapshot.pixelScale;
 			if (width > Defs.MAX_VIEWPORT_WIDTH ||
 					height > Defs.MAX_VIEWPORT_HEIGHT) {
 				throw new IllegalArgumentException();
@@ -167,12 +168,10 @@ public class Graphics3D {
 			// M3G viewport coordinates are relative to the Graphics origin
 			// that is in effect at bind time. Native rendering addresses the
 			// backing Bitmap directly, so keep that origin as a fixed offset.
-			offsetX = finalG.getTranslateX();
-			offsetY = finalG.getTranslateY();
-			final int clipX = finalG.getClipX() + offsetX;
-			final int clipY = finalG.getClipY() + offsetY;
-			final int clipW = finalG.getClipWidth();
-			final int clipH = finalG.getClipHeight();
+			final int clipX = snapshot.clip.left + snapshot.translateX;
+			final int clipY = snapshot.clip.top + snapshot.translateY;
+			final int clipW = snapshot.clip.width();
+			final int clipH = snapshot.clip.height();
 			// The target Bitmap is physically scaled, but guest clip and
 			// translation coordinates remain unchanged.
 			final int physicalClipX = clipX * scale;
@@ -200,11 +199,14 @@ public class Graphics3D {
 						public void doRun() {
 							iIsImageTarget = _bindGraphics(
 									handle, 0, width, height,
-									physicalClipX, physicalClipY, physicalClipW, physicalClipH,
+									physicalClipX, physicalClipY, physicalClipW, physicalClipH, scale,
 									finalDepth, finalFlags, iIsProperRenderer,
-									buffer);
+									targetBitmap);
 						}
 					});
+			buffer = targetBitmap;
+			offsetX = snapshot.translateX;
+			offsetY = snapshot.translateY;
 			currentTarget = finalG;
 			targetPixelScale = scale;
 			cur_width = width;
@@ -244,33 +246,31 @@ public class Graphics3D {
 	/**
 	 *
 	 */
-	public void releaseTarget() {
+	public synchronized void releaseTarget() {
 		integrityCheck();
 		if (currentTarget == null) {
 			return;
 		}
 
-		if (currentTarget instanceof Graphics) {
-			Platform.executeInUIThread(
-					new M3gRunnable() {
-						@Override
-						public void doRun() {
-							_releaseGraphics(handle,
-									0, iIsImageTarget, iIsProperRenderer, buffer);
-						}
-					});
-		} else if (currentTarget instanceof Image2D) {
-			Platform.executeInUIThread(
-					new M3gRunnable() {
-						@Override
-						public void doRun() {
-							_releaseImage(handle);
-						}
-					});
-		} else {
-			throw new Error();
-		}
-		currentTarget = null;
+		final boolean graphicsTarget = currentTarget instanceof Graphics;
+		final Bitmap releasedBitmap = buffer;
+		Platform.executeInUIThread(new M3gRunnable() {
+			@Override
+			public void doRun() {
+				try {
+					if (graphicsTarget) {
+						_releaseGraphics(handle, 0, iIsImageTarget, iIsProperRenderer, releasedBitmap);
+					} else {
+						_releaseImage(handle);
+					}
+				} finally {
+					// The native release consumes the binding even when readback
+					// reports an error. Never unlock the same bitmap a second time.
+					currentTarget = null;
+					buffer = null;
+				}
+			}
+		});
 	}
 
 	/**
@@ -600,7 +600,7 @@ public class Graphics3D {
 												long surfaceHandle,
 												int width, int height,
 												int clipX, int clipY,
-												int clipW, int clipH,
+												int clipW, int clipH, int pixelScale,
 												boolean depth,
 												int hintBits,
 												boolean aIsProperRenderer,

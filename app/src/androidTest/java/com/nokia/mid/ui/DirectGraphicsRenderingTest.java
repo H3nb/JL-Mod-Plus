@@ -19,6 +19,78 @@ import javax.microedition.lcdui.Image;
 @RunWith(AndroidJUnit4.class)
 public class DirectGraphicsRenderingTest {
 	@Test
+	public void invalidPaddedReadbackLeavesBothArrayTypesUnchanged() {
+		for (int scale : new int[]{1, 3}) {
+			Image image = Image.createDisplayTarget(4, 4, scale);
+			try {
+				DirectGraphics graphics = DirectUtils.getDirectGraphics(image.getGraphics());
+				int[] ints = {17, 17};
+				short[] shorts = {17, 17};
+				org.junit.Assert.assertThrows(ArrayIndexOutOfBoundsException.class,
+						() -> graphics.getPixels(ints, 0, 2, 0, 0, 1, 2, DirectGraphics.TYPE_INT_8888_ARGB));
+				org.junit.Assert.assertThrows(ArrayIndexOutOfBoundsException.class,
+						() -> graphics.getPixels(shorts, 0, 2, 0, 0, 1, 2, DirectGraphics.TYPE_USHORT_565_RGB));
+				org.junit.Assert.assertArrayEquals(new int[]{17, 17}, ints);
+				org.junit.Assert.assertArrayEquals(new short[]{17, 17}, shorts);
+			} finally {
+				image.getBitmap().recycle();
+			}
+		}
+	}
+
+	@Test
+	public void packedReadbackValidatesAllColumnsAndMaskBeforeWriting() {
+		for (int scale : new int[]{1, 3}) {
+			Image image = Image.createDisplayTarget(4, 4, scale);
+			try {
+				Graphics g = image.getGraphics();
+				g.setColor(0);
+				g.fillRect(0, 0, 4, 4);
+				DirectGraphics dg = DirectUtils.getDirectGraphics(g);
+				byte[] pixels = {0, 0};
+				byte[] shortMask = {0};
+				int vertical = DirectGraphics.TYPE_BYTE_1_GRAY_VERTICAL;
+				org.junit.Assert.assertThrows(ArrayIndexOutOfBoundsException.class,
+						() -> dg.getPixels(pixels, shortMask, 0, 2, 0, 0, 2, 2, vertical));
+				org.junit.Assert.assertArrayEquals(new byte[]{0, 0}, pixels);
+				org.junit.Assert.assertArrayEquals(new byte[]{0}, shortMask);
+				org.junit.Assert.assertThrows(ArrayIndexOutOfBoundsException.class,
+						() -> dg.getPixels(shortMask, null, 0, 2, 0, 0, 2, 2, vertical));
+				org.junit.Assert.assertArrayEquals(new byte[]{0}, shortMask);
+				org.junit.Assert.assertThrows(ArrayIndexOutOfBoundsException.class,
+						() -> dg.getPixels(pixels, null, Integer.MAX_VALUE, Integer.MAX_VALUE,
+								0, 0, 2, 2, DirectGraphics.TYPE_BYTE_1_GRAY));
+				org.junit.Assert.assertArrayEquals(new byte[]{0, 0}, pixels);
+				byte[] mask = {0, 0};
+				dg.getPixels(pixels, mask, 0, 2, 0, 0, 2, 2, vertical);
+				org.junit.Assert.assertArrayEquals(new byte[]{3, 3}, pixels);
+				org.junit.Assert.assertArrayEquals(new byte[]{3, 3}, mask);
+			} finally {
+				image.getBitmap().recycle();
+			}
+		}
+	}
+
+	@Test
+	public void shortPixelDrawHonorsTransparencyFlag() {
+		for (int scale : new int[]{1, 3}) {
+			Image image = Image.createDisplayTarget(2, 1, scale);
+			try {
+				DirectGraphics dg = DirectUtils.getDirectGraphics(image.getGraphics());
+				short[] transparentRed = {0x0F00};
+				dg.drawPixels(transparentRed, true, 0, 1, 0, 0, 1, 1, 0,
+						DirectGraphics.TYPE_USHORT_4444_ARGB);
+				dg.drawPixels(transparentRed, false, 0, 1, 1, 0, 1, 1, 0,
+						DirectGraphics.TYPE_USHORT_4444_ARGB);
+				assertEquals(0xFFFFFFFF, image.getLogicalPixel(0, 0));
+				assertEquals(0xFFFF0000, image.getLogicalPixel(1, 0));
+			} finally {
+				image.getBitmap().recycle();
+			}
+		}
+	}
+
+	@Test
 	public void acutePolygonRetainsRasterInteriorAndOutlineWithoutFragments() {
 		int[][] shapes = {
 				{64, 262, 57, 250, 10, 196},
